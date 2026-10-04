@@ -1,0 +1,21 @@
+opam-version: "2.0"
+synopsis: "A teaching implementation of a subset of OCaml"
+maintainer: ["Nicolas Mazzon"]
+authors: ["Nicolas Mazzon"]
+license: "MIT"
+homepage: "https://github.com/nmazzon/minicaml"
+bug-reports: "https://github.com/nmazzon/minicaml/issues"
+depends: [
+  "dune" {>= "3.17"}
+  "ocaml" {>= "4.14"}
+  "core"
+  "core_unix"
+  "ppx_jane"
+  "angstrom"
+  "ocaml-lsp-server" {with-dev-setup}
+  "ocamlformat" {with-dev-setup}
+  "utop" {with-dev-setup}
+]
+build: [
+  ["dune" "build" "-p" name "-j" jobs]
+]

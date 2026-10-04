@@ -1,0 +1,4 @@
+(executable
+ (name main)
+ (public_name minicaml)
+ (libraries minicaml core_unix.command_unix))
