@@ -25,7 +25,7 @@ let atom expr = integer <|> bool <|> if_ expr <|> var <|> parens expr
 
 (* Left-associative chain of [operand]s separated by [ops], which is how
    precedence levels are built: each level parses the level below it. *)
-let level operand ops =
+let level ops operand =
   let op =
     List.map ops ~f:(fun (symbol, binop) ->
       token symbol *> return (fun left right -> Ast.Binop (binop, left, right)))
@@ -37,14 +37,15 @@ let level operand ops =
   operand >>= more
 ;;
 
+(* Tightest level first: each [level] parses the one above it as its operand.
+   Exercises 4 and 5 add [let] and [fun], which sit above every operator
+   level. *)
 let expr =
   fix (fun expr ->
-    let product = level (atom expr) [ "*", Ast.Binop.Mul; "/", Div ] in
-    let sum = level product [ "+", Ast.Binop.Add; "-", Sub ] in
-    let cond = level sum [ "<", Ast.Binop.Lt; ">", Gt; "=", Eq ] in
-    (* Exercise 2 adds a comparison level above [sum]. Exercise 3 and 4 add
-       [if], [let] and [fun], which sit above every operator level. *)
-    cond)
+    atom expr
+    |> level [ "*", Ast.Binop.Mul; "/", Div ]
+    |> level [ "+", Add; "-", Sub ]
+    |> level [ "<", Lt; ">", Gt; "=", Eq ])
 ;;
 
 let parse source =
