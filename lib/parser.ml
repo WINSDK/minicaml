@@ -12,19 +12,12 @@ let integer = lexeme (take_while1 Char.is_digit) >>| fun s -> Ast.Int (Int.of_st
 let bool = token "true" <|> token "false" >>| fun s -> Ast.Bool (Bool.of_string s)
 let var = lexeme (take_while1 Char.is_alphanum) >>| fun s -> Ast.Var s
 
-(* let if_ p = *)
-(*   token "if" *)
-(*   *> (p *)
-(*       >>= fun cond -> *)
-(*       p <* token "then" >>= fun b1 -> p <* token "else" >>= fun b2 -> return (cond, b1, b2) *)
-(*      ) >>| fun (cond, b1, b2) -> Ast.If (cond, b1, b2) *)
-(* ;; *)
-
 let if_ expr =
-  token "if" *> expr <* token "then"
-       >>= fun cond -> expr <* token "else"
-       >>= fun b1 -> expr
-       >>| fun b2 -> Ast.If (cond, b1, b2)
+  lift3
+    (fun cond then_ else_ -> Ast.If (cond, then_, else_))
+    (token "if" *> expr)
+    (token "then" *> expr)
+    (token "else" *> expr)
 ;;
 
 (* Exercise 1 adds booleans and variables as further alternatives. *)
