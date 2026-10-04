@@ -8,16 +8,52 @@ let ws = skip_while Char.is_whitespace
 let lexeme p = p <* ws
 let token s = lexeme (string s)
 let parens p = token "(" *> p <* token ")"
-let integer = lexeme (take_while1 Char.is_digit) >>| fun s -> Ast.Int (Int.of_string s)
-let bool = token "true" <|> token "false" >>| fun s -> Ast.Bool (Bool.of_string s)
-let var = lexeme (take_while1 Char.is_alphanum) >>| fun s -> Ast.Var s
+
+let integer =
+  lexeme (take_while1 Char.is_digit)
+  >>= fun digits ->
+  match Int.of_string_opt digits with
+  | Some i -> return (Ast.Int i)
+  | None -> fail [%string "integer literal out of range: %{digits}"]
+;;
+
+(* Must start with a letter, so a too-large integer literal cannot fall
+   through [integer] and come back as a variable name. *)
+let word =
+  lexeme
+    (lift2
+       (fun first rest -> String.of_char first ^ rest)
+       (satisfy Char.is_alpha)
+       (take_while Char.is_alphanum))
+;;
+
+let keywords = Set.of_list (module String) [ "if"; "then"; "else"; "true"; "false" ]
+
+(* A keyword matches only a whole word, so [truest] stays a variable, and a
+   keyword is never a variable. [token] remains for symbols, which need no
+   such boundary. *)
+let keyword k =
+  word >>= fun w -> if String.equal w k then return () else fail [%string "expected %{k}"]
+;;
+
+let bool =
+  keyword "true" *> return (Ast.Bool true) <|> keyword "false" *> return (Ast.Bool false)
+;;
+
+let var =
+  word
+  >>= fun name ->
+  if Set.mem keywords name
+  then fail [%string "%{name} is a keyword"]
+  else return (Ast.Var name)
+;;
 
 let if_ expr =
   lift3
     (fun cond then_ else_ -> Ast.If (cond, then_, else_))
-    (token "if" *> expr)
-    (token "then" *> expr)
-    (token "else" *> expr)
+    (keyword "if" *> expr)
+    (keyword "then" *> expr)
+    (keyword "else" *> expr)
 ;;
 
 (* Exercise 1 adds booleans and variables as further alternatives. *)
