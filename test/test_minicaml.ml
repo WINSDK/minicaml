@@ -69,20 +69,23 @@ let%expect_test "exercise 1: variables" =
 
 let%expect_test "exercise 3: conditionals" =
   show "if 1 < 2 then 3 else 4";
-  [%expect {| ("parse error" ": end_of_input") |}]
+  [%expect {|
+    (If (Binop Lt (Int 1) (Int 2)) (Int 3) (Int 4))
+    3
+    |}]
 ;;
 
 let%expect_test "exercise 4: let" =
   show "let x = 2 in x * x";
-  [%expect {| ("parse error" ": end_of_input") |}]
+  [%expect {| ("parse error" "character 4: expected end of input, found \"x\"") |}]
 ;;
 
 let%expect_test "exercise 5: functions" =
   show "(fun x -> x + 1) 41";
-  [%expect {| ("parse error" ": string") |}]
+  [%expect {| ("parse error" "character 5: expected ')', found \"x\"") |}]
 ;;
 
 let%expect_test "exercise 6: recursion" =
   show "let rec f = fun n -> if n < 2 then 1 else n * f (n - 1) in f 5";
-  [%expect {| ("parse error" ": end_of_input") |}]
+  [%expect {| ("parse error" "character 4: expected end of input, found \"rec\"") |}]
 ;;

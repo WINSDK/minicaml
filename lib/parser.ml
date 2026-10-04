@@ -3,18 +3,42 @@ open Angstrom
 
 let ws = skip_while Char.is_whitespace
 
+(* Angstrom reports whichever alternative failed last, which is almost never
+   the useful one: a failure three characters into an [if] is overwritten when
+   the enclosing choice goes on to try [var] and [parens] and they fail at the
+   start. Remember the failure that reached furthest into the input, and
+   report that one. [parse] resets it, and it is never read during a parse. *)
+let furthest = ref None
+
+let expected_at offset what =
+  (match !furthest with
+   | Some (previous, _) when previous >= offset -> ()
+   | _ -> furthest := Some (offset, what));
+  fail what
+;;
+
+let expected what = pos >>= fun offset -> expected_at offset what
+
+(* Wraps a parser the grammar has already committed to: once [if] and its
+   condition are parsed, [then] is the only thing that can follow, so failing
+   there is a real error and not a hint to try something else. Only these
+   committed points and [atom] record an expectation. *)
+let must p what = p <|> expected what
+
 (* Every parser below consumes the whitespace that follows it, so each one may
    assume it starts on a real character. *)
 let lexeme p = p <* ws
 let token s = lexeme (string s)
-let parens p = token "(" *> p <* token ")"
+let parens p = token "(" *> p <* must (token ")") "')'"
 
 let integer =
+  pos
+  >>= fun offset ->
   lexeme (take_while1 Char.is_digit)
   >>= fun digits ->
   match Int.of_string_opt digits with
   | Some i -> return (Ast.Int i)
-  | None -> fail [%string "integer literal out of range: %{digits}"]
+  | None -> expected_at offset "an integer that fits in a machine word"
 ;;
 
 (* Must start with a letter, so a too-large integer literal cannot fall
@@ -32,9 +56,7 @@ let keywords = Set.of_list (module String) [ "if"; "then"; "else"; "true"; "fals
 (* A keyword matches only a whole word, so [truest] stays a variable, and a
    keyword is never a variable. [token] remains for symbols, which need no
    such boundary. *)
-let keyword k =
-  word >>= fun w -> if String.equal w k then return () else fail [%string "expected %{k}"]
-;;
+let keyword k = word >>= fun w -> if String.equal w k then return () else fail k
 
 let bool =
   keyword "true" *> return (Ast.Bool true) <|> keyword "false" *> return (Ast.Bool false)
@@ -52,12 +74,14 @@ let if_ expr =
   lift3
     (fun cond then_ else_ -> Ast.If (cond, then_, else_))
     (keyword "if" *> expr)
-    (keyword "then" *> expr)
-    (keyword "else" *> expr)
+    (must (keyword "then") "'then'" *> expr)
+    (must (keyword "else") "'else'" *> expr)
 ;;
 
 (* Exercise 1 adds booleans and variables as further alternatives. *)
-let atom expr = integer <|> bool <|> if_ expr <|> var <|> parens expr
+let atom expr =
+  integer <|> bool <|> if_ expr <|> var <|> parens expr <|> expected "an expression"
+;;
 
 (* Left-associative chain of [operand]s separated by [ops], which is how
    precedence levels are built: each level parses the level below it. *)
@@ -84,8 +108,24 @@ let expr =
     |> level [ "<", Lt; ">", Gt; "=", Eq ])
 ;;
 
+let found source offset =
+  let rest = String.subo source ~pos:(Int.min offset (String.length source)) in
+  match String.take_while (String.lstrip rest) ~f:(Fn.non Char.is_whitespace) with
+  | "" -> "end of input"
+  | text -> [%string {|"%{text}"|}]
+;;
+
 let parse source =
-  match parse_string ~consume:All (ws *> expr) source with
+  furthest := None;
+  match
+    parse_string ~consume:Prefix (ws *> expr <* must end_of_input "end of input") source
+  with
   | Ok ast -> Ok ast
-  | Error message -> Or_error.error_string message
+  | Error message ->
+    (match !furthest with
+     | None -> Or_error.error_string message
+     | Some (offset, what) ->
+       Or_error.error_string
+         [%string
+           "character %{offset#Int}: expected %{what}, found %{found source offset}"])
 ;;
