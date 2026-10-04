@@ -1,5 +1,4 @@
 open! Core
-
 module Ast = Ast
 module Eval = Eval
 module Parser = Parser
@@ -33,10 +32,12 @@ let repl ~show_ast =
 let command =
   Command.basic
     ~summary:"Evaluate minicaml expressions"
-    ~readme:(fun () ->
-      "With no expression, reads one expression per line from stdin.")
-    (let%map_open.Command source = flag "-e" (optional string) ~doc:"EXPR expression to evaluate"
-     and show_ast = flag "-ast" no_arg ~doc:" print the parsed AST instead of evaluating it" in
+    ~readme:(fun () -> "With no expression, reads one expression per line from stdin.")
+    (let%map_open.Command source =
+       flag "-e" (optional string) ~doc:"EXPR expression to evaluate"
+     and show_ast =
+       flag "-ast" no_arg ~doc:" print the parsed AST instead of evaluating it"
+     in
      fun () ->
        match source with
        | Some source -> print ~show_ast source

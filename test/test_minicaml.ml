@@ -60,7 +60,8 @@ let%expect_test "division by zero is a runtime error" =
    expectation as you go: [dune promote] writes it for you. *)
 let%expect_test "exercise 1: variables" =
   show "x";
-  [%expect {|
+  [%expect
+    {|
     (Var x)
     ("runtime error" "variable x is unset")
     |}]
