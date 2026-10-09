@@ -25,11 +25,13 @@ let expected what = pos >>= fun offset -> expected_at offset what
    committed points and [atom] record an expectation. *)
 let must p what = p <|> expected what
 
+let must_s p s = must (p s) ("'" ^ s ^ "'")
+
 (* Every parser below consumes the whitespace that follows it, so each one may
    assume it starts on a real character. *)
 let lexeme p = p <* ws
 let token s = lexeme (string s)
-let parens p = token "(" *> p <* must (token ")") "')'"
+let parens p = token "(" *> p <* must_s token ")"
 
 let integer =
   pos
@@ -51,7 +53,11 @@ let word =
        (take_while Char.is_alphanum))
 ;;
 
-let keywords = Set.of_list (module String) [ "if"; "then"; "else"; "true"; "false" ]
+let keywords =
+  Set.of_list
+    (module String)
+    [ "if"; "then"; "else"; "true"; "false"; "let"; "rec"; "in"; "fun" ]
+;;
 
 (* A keyword matches only a whole word, so [truest] stays a variable, and a
    keyword is never a variable. [token] remains for symbols, which need no
@@ -62,25 +68,56 @@ let bool =
   keyword "true" *> return (Ast.Bool true) <|> keyword "false" *> return (Ast.Bool false)
 ;;
 
-let var =
+let var_name =
   word
   >>= fun name ->
-  if Set.mem keywords name
-  then fail [%string "%{name} is a keyword"]
-  else return (Ast.Var name)
+  if Set.mem keywords name then fail [%string "%{name} is a keyword"] else return name
 ;;
+
+let var = var_name >>| fun name -> Ast.Var name
 
 let if_ expr =
   lift3
     (fun cond then_ else_ -> Ast.If (cond, then_, else_))
     (keyword "if" *> expr)
-    (must (keyword "then") "'then'" *> expr)
-    (must (keyword "else") "'else'" *> expr)
+    (must_s keyword  "then" *> expr)
+    (must_s keyword "else" *> expr)
 ;;
 
-(* Exercise 1 adds booleans and variables as further alternatives. *)
+let let_ expr =
+  let is_rec = keyword "rec" *> return true <|> return false in
+  lift4
+    (fun is_rec name bound body -> Ast.Let { name; is_rec; bound; body })
+    (keyword "let" *> is_rec)
+    (must var_name "a variable name")
+    (must_s token "=" *> expr)
+    (must_s keyword "in" *> expr)
+;;
+
+let fun_ expr =
+  lift2
+    (fun param body -> Ast.Fun { param; body })
+    (keyword "fun" *> var_name)
+    (must_s token "->" *> expr)
+;;
+
+(* Parser combinators can't handle left recursion. Must consume one character before parsing *)
+
 let atom expr =
-  integer <|> bool <|> if_ expr <|> var <|> parens expr <|> expected "an expression"
+  integer
+  <|> bool
+  <|> if_ expr
+  <|> let_ expr
+  <|> fun_ expr
+  <|> var
+  <|> parens expr
+;;
+
+let app expr =
+  let rec more (left: Ast.t) =
+    expr >>= (fun right -> more (Ast.App (left, right))) <|> return left
+  in
+  must expr "an expression" >>= more
 ;;
 
 (* Left-associative chain of [operand]s separated by [ops], which is how
@@ -97,12 +134,10 @@ let level ops operand =
   operand >>= more
 ;;
 
-(* Tightest level first: each [level] parses the one above it as its operand.
-   Exercises 4 and 5 add [let] and [fun], which sit above every operator
-   level. *)
 let expr =
   fix (fun expr ->
     atom expr
+    |> app
     |> level [ "*", Ast.Binop.Mul; "/", Div ]
     |> level [ "+", Add; "-", Sub ]
     |> level [ "<", Lt; ">", Gt; "=", Eq ])
