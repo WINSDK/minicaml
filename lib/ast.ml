@@ -35,11 +35,16 @@ type t =
       { name : string
       ; is_rec : bool
       ; bound : t
-      ; body : t
+      ; scope : scope
       }
   | Fun of
       { param : string
       ; body : t
       }
   | App of t * t
+[@@deriving sexp_of]
+
+and scope =
+| Bound of t
+| Top
 [@@deriving sexp_of]

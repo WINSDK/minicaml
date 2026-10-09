@@ -56,8 +56,6 @@ let%expect_test "division by zero is a runtime error" =
     |}]
 ;;
 
-(* The exercises in README turn each of these into real output. Update the
-   expectation as you go: [dune promote] writes it for you. *)
 let%expect_test "exercise 1: variables" =
   show "x";
   [%expect
@@ -81,21 +79,28 @@ let%expect_test "exercise 4: let" =
   [%expect
     {|
     (Let (name x) (is_rec false) (bound (Int 2))
-     (body (Binop Mul (Var x) (Var x))))
+     (scope (Bound (Binop Mul (Var x) (Var x)))))
     4
+    |}];
+  show "let x = 2;;";
+  [%expect
+    {|
+    (Let (name x) (is_rec false) (bound (Int 2)) (scope Top))
+    ("runtime error" TODO)
     |}];
   show "let rec x = 2 in x * x";
   [%expect
     {|
     (Let (name x) (is_rec true) (bound (Int 2))
-     (body (Binop Mul (Var x) (Var x))))
+     (scope (Bound (Binop Mul (Var x) (Var x)))))
     ("runtime error" "recursive values must bind functions")
     |}]
 ;;
 
 let%expect_test "exercise 5: functions" =
   show "(fun x -> x + 1) 41";
-  [%expect {|
+  [%expect
+    {|
     (App (Fun (param x) (body (Binop Add (Var x) (Int 1)))) (Int 41))
     42
     |}]
@@ -103,39 +108,44 @@ let%expect_test "exercise 5: functions" =
 
 let%expect_test "exercise 5: a closure uses the env it was defined in, not the caller's" =
   show "let x = 1 in let f = fun y -> x + y in let x = 100 in f 0";
-  [%expect {|
+  [%expect
+    {|
     (Let (name x) (is_rec false) (bound (Int 1))
-     (body
-      (Let (name f) (is_rec false)
-       (bound (Fun (param y) (body (Binop Add (Var x) (Var y)))))
-       (body
-        (Let (name x) (is_rec false) (bound (Int 100))
-         (body (App (Var f) (Int 0))))))))
+     (scope
+      (Bound
+       (Let (name f) (is_rec false)
+        (bound (Fun (param y) (body (Binop Add (Var x) (Var y)))))
+        (scope
+         (Bound
+          (Let (name x) (is_rec false) (bound (Int 100))
+           (scope (Bound (App (Var f) (Int 0)))))))))))
     1
     |}]
 ;;
 
 let%expect_test "exercise 5: multi arguments application" =
   show "let f = (fun a -> fun b -> a * b) in f 10 20";
-  [%expect {|
+  [%expect
+    {|
     (Let (name f) (is_rec false)
      (bound
       (Fun (param a) (body (Fun (param b) (body (Binop Mul (Var a) (Var b)))))))
-     (body (App (App (Var f) (Int 10)) (Int 20))))
+     (scope (Bound (App (App (Var f) (Int 10)) (Int 20)))))
     200
     |}]
 ;;
 
 let%expect_test "exercise 6: recursion" =
   show "let rec f = fun n -> if n < 2 then 1 else n * f (n - 1) in f 5";
-  [%expect {|
+  [%expect
+    {|
     (Let (name f) (is_rec true)
      (bound
       (Fun (param n)
        (body
         (If (Binop Lt (Var n) (Int 2)) (Int 1)
          (Binop Mul (Var n) (App (Var f) (Binop Sub (Var n) (Int 1))))))))
-     (body (App (Var f) (Int 5))))
+     (scope (Bound (App (Var f) (Int 5)))))
     120
     |}]
 ;;

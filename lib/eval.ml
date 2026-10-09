@@ -1,17 +1,8 @@
 open! Core
 
-    (* let env = *)
-    (*   match is_rec, bound with *)
-    (*   | false, _ -> Value.Env.set env name (go env bound) *)
-    (*   | true, Fun { param; body = fun_body } -> *)
-    (*     Value.Env.set_rec env name ~param ~body:fun_body *)
-    (*   | true, _ -> error "let rec must bind a function" *)
-    (* in *)
-
 exception Error of string
 
 let error format = Printf.ksprintf (fun message -> raise (Error message)) format
-(* let todo what = raise (Error [%string "TODO %{what}"]) *)
 
 let int = function
   | Value.Int i -> i
@@ -55,29 +46,33 @@ let rec go env (ast : Ast.t) =
      | Some value -> value
      | None -> error "variable %s is unset" var)
   | If (cond, then_, else_) -> if bool (go env cond) then go env then_ else go env else_
-  | Let { name; is_rec; bound; body } ->
-    let env =
-      if is_rec then
-        match bound with
-        | Fun { param; body = fun_body } ->
-          Value.Env.set_rec env name ~param ~body:fun_body
-        | _ -> error "recursive values must bind functions"
-      else
-        Value.Env.set env name (go env bound)
-    in
-    go env body
+  (* doesn't include top-level statements, as those don't produce values. *)
+  | Let { name; is_rec; bound; scope } ->
+    (match scope with
+     | Ast.Top -> error "TODO"
+     | Ast.Bound body ->
+       let env =
+         if is_rec
+         then (
+           match bound with
+           | Fun { param; body = fun_body } ->
+             Value.Env.set_rec env name ~param ~body:fun_body
+           | _ -> error "recursive values must bind functions")
+         else Value.Env.set env name (go env bound)
+       in
+       go env body)
   | Fun { param; body } -> Closure { param; body; env }
   | App (a, b) ->
-      let a_v, b_v = go env a, go env b in
-      match a_v with
-      | Closure { param; body; env } ->
-          let env = Value.Env.set env param b_v in
-          go env body
-      | _ -> error "can only apply arguments to a closure"
+    let a_v, b_v = go env a, go env b in
+    (match a_v with
+     | Closure { param; body; env } ->
+       let env = Value.Env.set env param b_v in
+       go env body
+     | _ -> error "can only apply arguments to a closure")
 ;;
 
-let eval ast =
-  match go Value.Env.empty ast with
+let eval env ast =
+  match go env ast with
   | value -> Ok value
   | exception Error message -> Or_error.error_string message
 ;;

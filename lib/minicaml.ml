@@ -4,29 +4,27 @@ module Eval = Eval
 module Parser = Parser
 module Value = Value
 
-let run source = Or_error.bind (Parser.parse source) ~f:Eval.eval
-
-let print ~show_ast source =
+let print ~show_ast ?(env = Value.Env.empty) source =
   match Parser.parse source with
   | Error error -> print_s [%message "parse" (error : Error.t)]
   | Ok ast when show_ast -> print_s [%sexp (ast : Ast.t)]
   | Ok ast ->
-    (match Eval.eval ast with
+    (match Eval.eval env ast with
      | Ok value -> print_endline (Value.to_string value)
      | Error error -> print_s [%message "runtime" (error : Error.t)])
 ;;
 
 let repl ~show_ast =
-  let rec loop () =
+  let rec loop env =
     printf "# ";
     Out_channel.flush stdout;
     match In_channel.input_line In_channel.stdin with
     | None -> ()
     | Some line ->
-      if not (String.is_empty (String.strip line)) then print ~show_ast line;
-      loop ()
+      if not (String.is_empty (String.strip line)) then print ~env ~show_ast line;
+      loop env
   in
-  loop ()
+  loop Value.Env.empty
 ;;
 
 let command =

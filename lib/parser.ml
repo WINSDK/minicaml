@@ -24,7 +24,6 @@ let expected what = pos >>= fun offset -> expected_at offset what
    there is a real error and not a hint to try something else. Only these
    committed points and [atom] record an expectation. *)
 let must p what = p <|> expected what
-
 let must_s p s = must (p s) ("'" ^ s ^ "'")
 
 (* Every parser below consumes the whitespace that follows it, so each one may
@@ -80,44 +79,43 @@ let if_ expr =
   lift3
     (fun cond then_ else_ -> Ast.If (cond, then_, else_))
     (keyword "if" *> expr)
-    (must_s keyword  "then" *> expr)
+    (must_s keyword "then" *> expr)
     (must_s keyword "else" *> expr)
 ;;
 
 let let_ expr =
   let is_rec = keyword "rec" *> return true <|> return false in
+  let scope =
+    let bounded = must_s keyword "in" *> expr >>| fun body -> Ast.Bound body in
+    let top = must_s token ";;"  *> return Ast.Top in
+    bounded <|> top
+  in
   lift4
-    (fun is_rec name bound body -> Ast.Let { name; is_rec; bound; body })
+    (fun is_rec name bound scope -> Ast.Let { name; is_rec; bound; scope })
     (keyword "let" *> is_rec)
     (must var_name "a variable name")
     (must_s token "=" *> expr)
-    (must_s keyword "in" *> expr)
+    scope
 ;;
 
 let fun_ expr =
   lift2
     (fun param body -> Ast.Fun { param; body })
-    (keyword "fun" *> var_name)
+    (keyword "fun" *> must var_name "a parameter name")
     (must_s token "->" *> expr)
 ;;
 
 (* Parser combinators can't handle left recursion. Must consume one character before parsing *)
 
 let atom expr =
-  integer
-  <|> bool
-  <|> if_ expr
-  <|> let_ expr
-  <|> fun_ expr
-  <|> var
-  <|> parens expr
+  integer <|> bool <|> if_ expr <|> let_ expr <|> fun_ expr <|> var <|> parens expr
 ;;
 
-let app expr =
-  let rec more (left: Ast.t) =
-    expr >>= (fun right -> more (Ast.App (left, right))) <|> return left
+let app operand =
+  let rec more (left : Ast.t) =
+    operand >>= (fun right -> more (Ast.App (left, right))) <|> return left
   in
-  must expr "an expression" >>= more
+  must operand "an expression" >>= more
 ;;
 
 (* Left-associative chain of [operand]s separated by [ops], which is how
