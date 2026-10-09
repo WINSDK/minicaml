@@ -35,7 +35,7 @@ type t =
       { name : string
       ; is_rec : bool
       ; bound : t
-      ; scope : scope
+      ; body : t
       }
   | Fun of
       { param : string
@@ -44,7 +44,11 @@ type t =
   | App of t * t
 [@@deriving sexp_of]
 
-and scope =
-| Bound of t
-| Top
+type phrase =
+  | Def of
+      { name : string
+      ; is_rec : bool
+      ; bound : t
+      }
+  | Expr of t
 [@@deriving sexp_of]

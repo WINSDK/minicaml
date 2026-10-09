@@ -83,19 +83,20 @@ let if_ expr =
     (must_s keyword "else" *> expr)
 ;;
 
-let let_ expr =
-  let is_rec = keyword "rec" *> return true <|> return false in
-  let scope =
-    let bounded = must_s keyword "in" *> expr >>| fun body -> Ast.Bound body in
-    let top = must_s token ";;"  *> return Ast.Top in
-    bounded <|> top
-  in
-  lift4
-    (fun is_rec name bound scope -> Ast.Let { name; is_rec; bound; scope })
-    (keyword "let" *> is_rec)
+(* [let [rec] name = bound], shared by [let ... in] and a top-level [Def]. *)
+let binding expr =
+  lift3
+    (fun is_rec name bound -> is_rec, name, bound)
+    (keyword "let" *> (keyword "rec" *> return true <|> return false))
     (must var_name "a variable name")
     (must_s token "=" *> expr)
-    scope
+;;
+
+let let_ expr =
+  lift2
+    (fun (is_rec, name, bound) body -> Ast.Let { name; is_rec; bound; body })
+    (binding expr)
+    (must_s keyword "in" *> expr)
 ;;
 
 let fun_ expr =
@@ -148,10 +149,17 @@ let found source offset =
   | text -> [%string {|"%{text}"|}]
 ;;
 
+let phrase =
+  let def =
+    binding expr >>| fun (is_rec, name, bound) -> Ast.Def { name; is_rec; bound }
+  in
+  expr >>| (fun ast -> Ast.Expr ast) <|> def
+;;
+
 let parse source =
   furthest := None;
   match
-    parse_string ~consume:Prefix (ws *> expr <* must end_of_input "end of input") source
+    parse_string ~consume:Prefix (ws *> phrase <* must end_of_input "end of input") source
   with
   | Ok ast -> Ok ast
   | Error message ->

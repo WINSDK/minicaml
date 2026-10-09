@@ -46,21 +46,7 @@ let rec go env (ast : Ast.t) =
      | Some value -> value
      | None -> error "variable %s is unset" var)
   | If (cond, then_, else_) -> if bool (go env cond) then go env then_ else go env else_
-  (* doesn't include top-level statements, as those don't produce values. *)
-  | Let { name; is_rec; bound; scope } ->
-    (match scope with
-     | Ast.Top -> error "TODO"
-     | Ast.Bound body ->
-       let env =
-         if is_rec
-         then (
-           match bound with
-           | Fun { param; body = fun_body } ->
-             Value.Env.set_rec env name ~param ~body:fun_body
-           | _ -> error "recursive values must bind functions")
-         else Value.Env.set env name (go env bound)
-       in
-       go env body)
+  | Let { name; is_rec; bound; body } -> go (bind env ~name ~is_rec bound) body
   | Fun { param; body } -> Closure { param; body; env }
   | App (a, b) ->
     let a_v, b_v = go env a, go env b in
@@ -69,10 +55,25 @@ let rec go env (ast : Ast.t) =
        let env = Value.Env.set env param b_v in
        go env body
      | _ -> error "can only apply arguments to a closure")
+
+and bind env ~name ~is_rec bound =
+  if is_rec
+  then (
+    match bound with
+    | Ast.Fun { param; body } -> Value.Env.set_rec env name ~param ~body
+    | _ -> error "recursive values must bind functions")
+  else Value.Env.set env name (go env bound)
 ;;
 
-let eval env ast =
-  match go env ast with
-  | value -> Ok value
+let eval env (phrase : Ast.phrase) =
+  let run () =
+    match phrase with
+    | Expr ast -> env, go env ast
+    | Def { name; is_rec; bound } ->
+      let env = bind env ~name ~is_rec bound in
+      env, Option.value_exn (Value.Env.find env name)
+  in
+  match run () with
+  | result -> Ok result
   | exception Error message -> Or_error.error_string message
 ;;

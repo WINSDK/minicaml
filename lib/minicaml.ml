@@ -4,14 +4,25 @@ module Eval = Eval
 module Parser = Parser
 module Value = Value
 
-let print ~show_ast ?(env = Value.Env.empty) source =
+let run ~show_ast env source =
   match Parser.parse source with
-  | Error error -> print_s [%message "parse" (error : Error.t)]
-  | Ok ast when show_ast -> print_s [%sexp (ast : Ast.t)]
-  | Ok ast ->
-    (match Eval.eval env ast with
-     | Ok value -> print_endline (Value.to_string value)
-     | Error error -> print_s [%message "runtime" (error : Error.t)])
+  | Error error ->
+    print_s [%message "parse" (error : Error.t)];
+    env
+  | Ok phrase when show_ast ->
+    print_s [%sexp (phrase : Ast.phrase)];
+    env
+  | Ok phrase ->
+    (match Eval.eval env phrase with
+     | Error error ->
+       print_s [%message "runtime" (error : Error.t)];
+       env
+     | Ok (env, value) ->
+       (match phrase with
+        | Def { name; _ } ->
+          print_endline [%string "val %{name} = %{Value.to_string value}"]
+        | Expr _ -> print_endline (Value.to_string value));
+       env)
 ;;
 
 let repl ~show_ast =
@@ -20,9 +31,8 @@ let repl ~show_ast =
     Out_channel.flush stdout;
     match In_channel.input_line In_channel.stdin with
     | None -> ()
-    | Some line ->
-      if not (String.is_empty (String.strip line)) then print ~env ~show_ast line;
-      loop env
+    | Some line when String.is_empty (String.strip line) -> loop env
+    | Some line -> loop (run ~show_ast env line)
   in
   loop Value.Env.empty
 ;;
@@ -38,6 +48,6 @@ let command =
      in
      fun () ->
        match source with
-       | Some source -> print ~show_ast source
+       | Some source -> ignore (run ~show_ast Value.Env.empty source : Value.Env.t)
        | None -> repl ~show_ast)
 ;;
