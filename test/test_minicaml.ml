@@ -188,3 +188,32 @@ let%expect_test "a definition cannot appear inside an expression" =
     (runtime (error "recursive values must bind functions"))
     |}]
 ;;
+
+let%expect_test "<= and >= are single operators" =
+  session [ "1 <= 2"; "2 >= 3"; "2 <= 2"; "3 >= 3"; "1 < 2"; "2 > 1" ];
+  [%expect
+    {|
+    true
+    false
+    true
+    true
+    true
+    true
+    |}]
+;;
+
+let%expect_test "recursion calls itself with a different argument" =
+  session
+    [ "let rec fib = fun n -> if n <= 1 then n else fib (n - 1) + fib (n - 2)"
+    ; "fib 10"
+    ; "let rec fact = fun n -> if n <= 1 then 1 else n * fact (n - 1)"
+    ; "fact 5"
+    ];
+  [%expect
+    {|
+    val fib = <fun n>
+    55
+    val fact = <fun n>
+    120
+    |}]
+;;

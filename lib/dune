@@ -1,6 +1,6 @@
 (library
  (name minicaml)
- (libraries core angstrom)
+ (libraries core angstrom linenoise)
  (inline_tests)
  (preprocess
   (pps ppx_jane)))

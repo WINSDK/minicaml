@@ -139,7 +139,7 @@ let expr =
     |> app
     |> level [ "*", Ast.Binop.Mul; "/", Div ]
     |> level [ "+", Add; "-", Sub ]
-    |> level [ "<", Lt; ">", Gt; "=", Eq ])
+    |> level [ "<=", Lte; ">=", Gte; "<", Lt; ">", Gt; "=", Eq ])
 ;;
 
 let found source offset =

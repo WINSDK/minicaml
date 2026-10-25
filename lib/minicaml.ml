@@ -27,12 +27,12 @@ let run ~show_ast env source =
 
 let repl ~show_ast =
   let rec loop env =
-    printf "# ";
-    Out_channel.flush stdout;
-    match In_channel.input_line In_channel.stdin with
+    match LNoise.linenoise "# " with
     | None -> ()
     | Some line when String.is_empty (String.strip line) -> loop env
-    | Some line -> loop (run ~show_ast env line)
+    | Some line ->
+      ignore (LNoise.history_add line : (unit, string) result);
+      loop (run ~show_ast env line)
   in
   loop Value.Env.empty
 ;;

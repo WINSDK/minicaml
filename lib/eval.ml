@@ -32,7 +32,9 @@ let binop (op : Ast.Binop.t) left right =
      | 0 -> error "division by zero"
      | right -> Int (int left / right))
   | Lt -> Bool (compare left right < 0)
+  | Lte -> Bool (compare left right <= 0)
   | Gt -> Bool (compare left right > 0)
+  | Gte -> Bool (compare left right >= 0)
   | Eq -> Bool (compare left right = 0)
 ;;
 

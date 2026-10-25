@@ -11,7 +11,9 @@ module Binop = struct
     | Div
     | Eq
     | Lt
+    | Lte
     | Gt
+    | Gte
   [@@deriving sexp_of]
 
   let to_string = function
@@ -21,7 +23,9 @@ module Binop = struct
     | Div -> "/"
     | Eq -> "="
     | Lt -> "<"
+    | Lte -> "<="
     | Gt -> ">"
+    | Gte -> ">="
   ;;
 end
 
